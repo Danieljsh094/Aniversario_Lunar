@@ -78,6 +78,28 @@ function saveData(startDate, name1, name2) {
   }
 }
 
+const LAST_NOTIFIED_KEY = "aniversario-lunar-last-notified";
+
+function getLastNotified() {
+  try {
+    return localStorage.getItem(LAST_NOTIFIED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setLastNotified(dateKey) {
+  try {
+    localStorage.setItem(LAST_NOTIFIED_KEY, dateKey);
+  } catch {
+    /* se ignora si no hay almacenamiento disponible */
+  }
+}
+
+function dateKey(date) {
+  return startOfDay(date).toISOString().slice(0, 10);
+}
+
 /* ---------- componente principal ---------- */
 
 export default function App() {
@@ -89,6 +111,9 @@ export default function App() {
   const [name2, setName2] = useState(() => saved?.name2 || "Sam");
   const [showSettings, setShowSettings] = useState(!saved);
   const [preview, setPreview] = useState(false);
+  const [notifPermission, setNotifPermission] = useState(
+    typeof Notification !== "undefined" ? Notification.permission : "unsupported"
+  );
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60 * 1000);
@@ -105,6 +130,30 @@ export default function App() {
 
   const isCelebratingReal = months >= 1 && sameDay(now, lastAnniv);
   const isCelebrating = isCelebratingReal || preview;
+
+  function requestNotifications() {
+    if (typeof Notification === "undefined") return;
+    Notification.requestPermission().then((result) => setNotifPermission(result));
+  }
+
+  useEffect(() => {
+    if (!isCelebratingReal) return;
+    if (notifPermission !== "granted") return;
+    if (typeof Notification === "undefined") return;
+
+    const today = dateKey(now);
+    if (getLastNotified() === today) return;
+
+    const notif = new Notification(`🌕 ¡Un mes más, ${name1} y ${name2}!`, {
+      body: `Hoy se cumple el mes número ${months}. La luna está llena otra vez.`,
+      tag: "aniversario-lunar",
+    });
+    notif.onclick = () => {
+      window.focus();
+      notif.close();
+    };
+    setLastNotified(today);
+  }, [isCelebratingReal, notifPermission, now, months, name1, name2]);
 
   const progress = isCelebrating
     ? 1
@@ -325,6 +374,27 @@ export default function App() {
             onChange={(e) => setName2(e.target.value)}
             maxLength={20}
           />
+          <p style={styles.settingsLabel}>Notificaciones</p>
+          {notifPermission === "granted" && (
+            <p style={styles.notifStatus}>🔔 activadas</p>
+          )}
+          {notifPermission === "denied" && (
+            <p style={styles.notifStatus}>
+              bloqueadas — actívalas en los ajustes de tu navegador para este sitio
+            </p>
+          )}
+          {notifPermission === "unsupported" && (
+            <p style={styles.notifStatus}>no disponibles en este navegador</p>
+          )}
+          {notifPermission === "default" && (
+            <button
+              className="al-save-btn"
+              style={{ ...styles.saveBtn, background: "transparent", color: "#F4CD7C", border: "1px solid rgba(244,205,124,0.4)" }}
+              onClick={requestNotifications}
+            >
+              🔔 Activar avisos
+            </button>
+          )}
           <button
             className="al-save-btn"
             style={styles.saveBtn}
@@ -492,6 +562,12 @@ const styles = {
     textTransform: "uppercase",
     color: "#B7ADD9",
     margin: "10px 0 6px",
+  },
+  notifStatus: {
+    fontSize: 12,
+    color: "#B7ADD9",
+    margin: "0 0 4px",
+    lineHeight: 1.4,
   },
   saveBtn: {
     marginTop: 14,
